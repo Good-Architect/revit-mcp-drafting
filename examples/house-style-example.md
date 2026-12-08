@@ -23,7 +23,7 @@ This is an example of the practice specific file that sits alongside revit-mcp-d
 - A2xx plan callouts and enlarged plans or layouts
 - A3xx sections
 - A4xx windows (types, then window details)
-- A5xx details, grouped by element (for example A50x balconies, A51x gardens, A52x planters, then project specific details)
+- A5xx details, grouped by element (for example A50x walls, A51x roofs, A52x stairs, then project specific details)
 - A9xx shadow diagrams and the notification plan, always at the end of the set
 
 ## Drafting conventions

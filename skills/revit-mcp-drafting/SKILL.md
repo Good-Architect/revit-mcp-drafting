@@ -7,6 +7,8 @@ description: Use when driving Autodesk Revit through an MCP server that runs Iro
 
 Rules for producing and editing drawing sets in Revit through an MCP server's code execution tool (IronPython 2.7 in pyRevit, tested on Revit 2026).
 
+This skill is not compliance, engineering or legal advice. Scripts change the model: back it up, test on a copy, and check every change.
+
 Practice specific settings (title block grid, sheet numbering scheme, drafting conventions, local compliance rules) belong in a separate house style skill or file loaded alongside this one. See examples/house-style-example.md in this repository for the shape of one.
 
 ## 1. Safety and workflow
@@ -27,11 +29,11 @@ Practice specific settings (title block grid, sheet numbering scheme, drafting c
 - Test risky scripted edits on a duplicate view first (Duplicate WithDetailing, named "ZZ TEST ..."), then delete the test view.
 - Don't delete anything you haven't checked first. Deleting a view also deletes everything view specific in it, including raster images, sketch underlays, detail lines and text. Before a script deletes or recreates views (for example a helper that replaces a view of the same name), count ImageInstance elements per ImageType and check again afterwards. If an underlay disappears, tell the user straight away.
 - The active view can't be deleted. Renumber it out of the way (for example SS102) or ask the user to switch views.
-- New view names must be unique. Add a suffix (for example "NOTIFICATION PLAN - CDC") rather than overwriting the user's view.
+- New view names must be unique. Add a suffix (for example "SITE PLAN - OPTION B") rather than overwriting the user's view.
 - If the MCP server has no selected elements tool, use `revit.uidoc.Selection.GetElementIds()` inside execute_revit_code, and `uidoc.GetOpenUIViews()` / `GetZoomCorners()` to see where the user is looking.
 - In groups, ungroup, make the change, then regroup.
 - Before modelling something the user asked for, list what is already in that area (walls, floors, generic models, with ids, created phase and geometry). They may have drawn part of it after sending the request. Build on their elements rather than adding duplicates, and tell them you used them.
-- When the user sends a marked up screenshot, calibrate it before acting. Match two or more known elements (wall ends, boundary lines) to pixels to get the mm per pixel scale and origin, then pull out the markup pixels to get their curves in model coordinates. If the markup breaks a rule (retaining wall height, setback, excavation), follow it as closely as the rule allows and say what changed and why.
+- When the user sends a marked up screenshot, calibrate it before acting. Match two or more known elements (wall ends, boundary lines) to pixels to get the mm per pixel scale and origin, then pull out the markup pixels to get their curves in model coordinates. If the markup conflicts with a rule in the user's house style file, flag it and ask before changing anything.
 
 ## 2. Revit API gotchas (IronPython, Revit 2026)
 
@@ -41,11 +43,11 @@ Practice specific settings (title block grid, sheet numbering scheme, drafting c
 - Level based family instances: place at Z = 0 relative to the level, or set `INSTANCE_FREE_HOST_OFFSET_PARAM` to 0 afterwards. Passing an absolute Z doubles the offset.
 - Solid fill: find the FillPatternElement whose `GetFillPattern().IsSolidFill` is true. `GetFillPatternElementByName` fails in some views.
 - Edit families properly: build parts (for example window frames) into the family itself so they move with it, never as separate stand in elements.
-- Use DirectShape for site elements that families don't cover well (Corten walls, pool fences, gutters, downpipes), with a clear name that says what it is and its levels (for example "Corten retaining wall 7980-8580 (max 600)").
+- Use DirectShape for site elements that families don't cover well (Corten walls, pool fences, gutters, downpipes), with a clear name that says what it is and its levels (for example "Retaining wall RL 10.00-10.45").
 - Toposolid excavation fails silently when the cutting floor shares an edge exactly with another floor that already cuts the topo (for example turf against a planter). Shrink the new floor's outline by about 5 mm, call `ExcavateBy`, then check that `JoinGeometryUtils.IsCuttingElementInJoin(doc, floor, topo)` is true and raycast the topo surface to confirm the ground really dropped.
 - To place a new excavating floor beside an existing one, read the existing floor's outline from `doc.GetElement(floor.SketchId).Profile` and keep the new outline about 5 mm clear of those edges and of wall faces.
 - Property lines have no sketch. Read their curves from `pl.get_Geometry(opt)` with `opt.IncludeNonVisibleObjects = True`.
-- PDF export: `PDFExportOptions` with Combine = True, FileName, PaperFormat Default, Zoom 100%, and crop boundaries, scope boxes, reference planes and unreferenced view tags hidden, then `doc.Export(folder, List[ElementId](sheetIds), options)`. RasterQuality High gave about 11 MB for 18 A1 sheets and Medium about 5 MB. There is no `PDFExportQualityType.DPI150` member.
+- PDF export: `PDFExportOptions` with Combine = True, FileName, PaperFormat Default, Zoom 100%, and crop boundaries, scope boxes, reference planes and unreferenced view tags hidden, then `doc.Export(folder, List[ElementId](sheetIds), options)`. RasterQuality High gives roughly 0.6 MB per A1 sheet and Medium roughly half that. There is no `PDFExportQualityType.DPI150` member.
 - Always open output files with `with open(...) as fh:` in IronPython. An unclosed file is cut off at 32 KB.
 - Moving a section's crop box doesn't move its head in plan views, so don't use it to shift a section bubble. Move the view title instead.
 - Detail lines are clipped by a view's crop region, but text notes aren't when annotation crop is off. Diagram linework (sun paths, wind arrows) must sit inside the crop.
@@ -82,7 +84,7 @@ Record the actual grid coordinates for your title block in your house style file
 - Site plans in a series (site, demolition, cut and fill, stormwater, roof, notification, site analysis): give every view the same scale and the same crop box. Then place each viewport so the same model point lands on the same sheet point. Use `vp.GetProjectionToSheetTransform()` together with `view.GetModelToProjectionTransforms()[0].GetModelToProjectionTransform()` to map the model point to the sheet, then move the viewport by the difference. After moving, check that the lot corners land on identical sheet points on every sheet and that nothing falls off the page.
 - Floor plans of different storeys: use the same model to sheet mapping so the levels overlay vertically on the page. Use dependent views with matching crops when one plan is a different width.
 - Plan sheet titles: dependent views show names like "GROUND FLOOR - Dependent 2". Set Title on Sheet (`VIEW_DESCRIPTION`) to the sheet name, give every viewport in the series the same titled viewport type and detail number 1, and place all titles at one spot that is clear on every sheet (section bubbles and boundary lines move between sheets). Check every sheet's title band side by side.
-- A view at a different scale that must match a series (for example site analysis changed from 1:200 to 1:100): keep the same model to sheet mapping, enlarge only that view's crop if its diagrams need room, redraw its annotation to fit, and check nothing runs off the page.
+- A view at a different scale that must match a series (for example one view at 1:100 in a series at 1:200): keep the same model to sheet mapping, enlarge only that view's crop if its diagrams need room, redraw its annotation to fit, and check nothing runs off the page.
 - View titles: set `vp.LabelOffset` so each title sits at the same sheet coordinate on every sheet, and set the same `vp.LabelLineLength`. Check that the viewport type actually shows a title. Some types hide it.
 - Legends and tables must stay clear of the title strip. Keep the viewport box bottom above it.
 - Detail sheets: use a fixed grid (for example 2 x 2, each cell holding the main detail with its enlargement to the right). Left aligned viewport boxes share one x per column; rows share one top y. A single detail sheet uses the same top left grid origin.
@@ -92,7 +94,7 @@ Record the actual grid coordinates for your title block in your house style file
 ## 5. Renumbering sheets
 
 - Rename every sheet to a temporary number first, then to its final number, so numbers never collide.
-- Update every text reference to sheet numbers in one pass, using an old to new mapping on whole sheet number tokens (for example an A followed by three digits). Special case ranges such as "A431 - A447" whose ends move to different series, and check references like "1/A442".
+- Update every text reference to sheet numbers in one pass, using an old to new mapping on whole sheet number tokens (for example an A followed by three digits). Special case ranges such as "A410 - A425" whose ends move to different series, and check references like "1/A415".
 - Callout and section tags and the sheet list update automatically. Text notes and any scripts that generate details do not, so update the generator sources too.
 - Check the cover sheet list afterwards.
 
